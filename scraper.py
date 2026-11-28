@@ -1,6 +1,7 @@
 import os, json, time, random, re
 from urllib.parse import quote
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
+from db import parse_price, format_price
 
 BASE_DIR     = os.path.dirname(os.path.abspath(__file__))
 SESSION_FILE = os.path.join(BASE_DIR, 'data', 'vinted_session.json')
@@ -147,12 +148,12 @@ def scrape_query(page, query: str, use_gender: bool) -> list:
                 if not iid or iid in seen_ids: continue
                 seen_ids.add(iid)
                 photos = extract_photos(item)
-                try:
-                    price_val = item.get('price_numeric', item.get('price', ''))
-                    price_str = f"£{float(price_val):.2f}" if price_val else ''
-                except (ValueError, TypeError):
-                    price_str = str(item.get('price', ''))
+                amount, currency = parse_price(item.get('price_numeric') or item.get('price'))
+                currency = currency or (item.get('currency') or 'GBP')
+                price_str = format_price(amount, currency)
                 captured.append({
+                    'price_amount':   amount,
+                    'price_currency': currency if amount is not None else None,
                     'id':         iid,
                     'url':        item.get('url', f'https://www.vinted.co.uk/items/{iid}'),
                     'title':      item.get('title', ''),

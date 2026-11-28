@@ -11,6 +11,68 @@ def get_conn():
     conn.execute('PRAGMA cache_size=2000')
     return conn
 
+CURRENCY_SYMBOLS = {'£': 'GBP', '€': 'EUR', '$': 'USD'}
+SYMBOL_FOR = {v: k for k, v in CURRENCY_SYMBOLS.items()}
+
+def parse_price(value):
+    """Turn any price Vinted gives us into (amount, currency).
+
+    Vinted has sent prices as a number, a numeric string, and an object like
+    {"amount": "12.0", "currency_code": "GBP"}; older rows in the database also
+    hold text such as "£12.50", "12,50 €" or a stringified dict. Returns
+    (None, None) when there is no usable price, so a missing price is stored
+    as NULL rather than as 0, which would make it sort as the cheapest.
+    """
+    if value is None or value == '':
+        return None, None
+    if isinstance(value, bool):
+        return None, None
+    if isinstance(value, (int, float)):
+        return float(value), None
+    if isinstance(value, dict):
+        amount, _ = parse_price(value.get('amount'))
+        cur = value.get('currency_code') or value.get('currency')
+        return amount, (str(cur).upper() if cur else None)
+
+    text = str(value).strip()
+    if text.startswith('{'):
+        try:
+            import ast
+            return parse_price(ast.literal_eval(text))
+        except (ValueError, SyntaxError):
+            pass
+
+    currency = None
+    for sym, code in CURRENCY_SYMBOLS.items():
+        if sym in text:
+            currency = code
+    for code in ('GBP', 'EUR', 'USD'):
+        if code in text.upper():
+            currency = code
+
+    digits = ''.join(ch for ch in text if ch.isdigit() or ch in '.,')
+    if not any(ch.isdigit() for ch in digits):
+        return None, currency
+    # "1,234.50" -> 1234.50 ; "12,50" -> 12.50 ; "1.234,50" -> 1234.50
+    if ',' in digits and '.' in digits:
+        if digits.rfind(',') > digits.rfind('.'):
+            digits = digits.replace('.', '').replace(',', '.')
+        else:
+            digits = digits.replace(',', '')
+    elif ',' in digits:
+        whole, _, frac = digits.rpartition(',')
+        digits = f'{whole.replace(",", "")}.{frac}' if len(frac) in (1, 2) else digits.replace(',', '')
+    try:
+        return float(digits), currency
+    except ValueError:
+        return None, currency
+
+def format_price(amount, currency):
+    if amount is None:
+        return ''
+    sym = SYMBOL_FOR.get(currency or 'GBP', (currency or '') + ' ')
+    return f'{sym}{amount:.2f}'
+
 def _col_exists(conn, table, col):
     rows = conn.execute(f'PRAGMA table_info({table})').fetchall()
     return any(r['name'] == col for r in rows)
@@ -30,6 +92,8 @@ def _migrate(conn):
         ('search_queries','query_type',           'TEXT DEFAULT "text"'),
         ('search_queries','use_gender',           'INTEGER DEFAULT 1'),
         ('scrape_log',    'consecutive_zeros',    'INTEGER DEFAULT 0'),
+        ('listings',      'price_amount',         'REAL'),
+        ('listings',      'price_currency',       'TEXT'),
     ]
     for table, col, typedef in migrations:
         try:
@@ -39,6 +103,25 @@ def _migrate(conn):
         except Exception:
             pass
     conn.commit()
+    _backfill_prices(conn)
+
+def _backfill_prices(conn):
+    """Fill price_amount/price_currency for rows saved before those columns existed."""
+    rows = conn.execute(
+        "SELECT id, price FROM listings WHERE price_amount IS NULL AND COALESCE(price,'') != ''"
+    ).fetchall()
+    unparsed = 0
+    for r in rows:
+        amount, currency = parse_price(r['price'])
+        if amount is None:
+            unparsed += 1
+            continue
+        conn.execute('UPDATE listings SET price_amount=?, price_currency=? WHERE id=?',
+                     (amount, currency or 'GBP', r['id']))
+    conn.commit()
+    if rows:
+        print(f'  Prices backfilled: {len(rows) - unparsed} of {len(rows)} rows'
+              + (f' ({unparsed} unreadable, left NULL)' if unparsed else ''))
 
 def init_db():
     conn = get_conn()

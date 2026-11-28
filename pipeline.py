@@ -158,11 +158,12 @@ def run_once() -> int:
 
                 conn.execute('''
                     INSERT OR IGNORE INTO listings
-                    (vinted_id,title,price,size,brand,url,image_url,local_image,
+                    (vinted_id,title,price,price_amount,price_currency,size,brand,url,image_url,local_image,
                      all_photos,clip_score,colour_score,final_score,score_breakdown,best_photo,is_new)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)
                 ''', (
                     vid, item.get('title', ''), item.get('price', ''),
+                    item.get('price_amount'), item.get('price_currency'),
                     parse_size(item.get('size', '')), item.get('brand', ''),
                     item.get('url', ''), all_photos[0] if all_photos else '',
                     local, json.dumps(all_photos[:6]),

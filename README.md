@@ -30,6 +30,7 @@ Runs as two processes: a background scraper pipeline that polls Vinted every 45�
 ## Engineering notes
 
 - **SQLite in WAL mode** so the scraper can write while the web app reads, without locking.
+- **Prices cleaned at the source**: Vinted has sent prices as numbers, strings and `{amount, currency_code}` objects. `parse_price` turns all of them into a numeric `price_amount` and a `price_currency` column, old rows are backfilled on startup, and missing prices are stored as NULL and sorted last instead of as £0. Previously a stringified price object or a blank both sorted as the cheapest listing, and "£1,234.50" sorted as £1 (see `tests/test_price.py`).
 - **Atomic image writes**: images go to a `.tmp` file and are renamed into place, so the app never serves a half-written file.
 - **Cheap check first**: the colour filter is plain NumPy and runs before CLIP, so most wrong listings never reach the slow model.
 - **Scores calibrate themselves**: once there are 4+ references, the CLIP score range is set from how similar the references are to each other (10th to 80th percentile), rather than hard-coded.

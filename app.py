@@ -29,7 +29,7 @@ def get_listings():
     order = {
         'score':     'final_score DESC, seen_at DESC',
         'newest':    'seen_at DESC',
-        'price_asc': "CAST(TRIM(REPLACE(REPLACE(price,'£',''),'€','')) AS REAL) ASC",
+        'price_asc': 'price_amount IS NULL, price_amount ASC',  # missing prices last
     }.get(sort, 'final_score DESC')
 
     where = ['archived=0', 'purchased=0']
