@@ -162,7 +162,7 @@ details.notes[open]>summary::before{content:"−"}
 </div>
 <div class="stitch" aria-hidden="true"></div>
 
-<div class="wrap" id="fixtureBar" hidden><details class="fixbar"><summary><b>Preview snapshot</b> — my own photographs, not live Vinted listings</summary><p style="margin:8px 0 0">The ranking is the real code path: top-3 mean similarity, the 0.35 dislike penalty, percentile calibration, and a live re-rank when you like or dislike something. What differs is the vectors: these are a colour and texture descriptor rather than CLIP, because CLIP needs an install this page does not have. Running <span class="mono">export_demo.py</span> on your own machine replaces the whole snapshot with a live CLIP one.</p></details></div>
+<div class="wrap" id="fixtureBar" hidden><details class="fixbar"><summary><b>Demo data</b>: a fixed set of photos, not live Vinted listings</summary><p style="margin:8px 0 0">Likes and dislikes re-rank the set in your browser, using the same scoring rules as the real tool: top-3 mean similarity, a 0.35 dislike penalty and percentile calibration. The difference is what gets compared. This demo compares colour and texture features, not CLIP. The real tool on my PC uses CLIP, and running <span class="mono">export_demo.py</span> there replaces this set with CLIP data.</p></details></div>
 <div class="wrap layout">
   <aside>
     <div class="box">
@@ -173,7 +173,7 @@ details.notes[open]>summary::before{content:"−"}
     </div>
     <div class="box">
       <h2>How it scores</h2>
-      <div class="row"><label for="wClip">Looks like my references (CLIP)</label><output id="oClip">60%</output><input id="wClip" type="range" min="0" max="100" step="5" value="60"></div>
+      <div class="row"><label for="wClip">Looks like my references</label><output id="oClip">60%</output><input id="wClip" type="range" min="0" max="100" step="5" value="60"></div>
       <div class="row"><label for="thr">Hide below</label><output id="oThr">45</output><input id="thr" type="range" min="0" max="90" step="5" value="45"></div>
       <div class="stats" id="stats" style="margin-top:12px"></div>
       <button class="btn" id="reset" style="margin-top:12px">Reset my likes</button>
@@ -191,8 +191,8 @@ details.notes[open]>summary::before{content:"−"}
     <div class="coach" id="coach" hidden><div><b>Try it:</b> Like two or three you'd actually wear — the feed re-ranks and the badges show what moved.</div><button class="x2" id="coachX" aria-label="Dismiss">×</button></div>
     <div class="grid" id="grid"></div>
     <details class="rejects" id="rejBox">
-      <summary id="rejSum">Filtered out before CLIP</summary>
-      <p>A cheap colour check runs first. It averages the pixels in the middle of the photo (skipping white backgrounds) and throws out anything close to a colour I never want. This skips the slow image model for most listings.</p>
+      <summary id="rejSum">Filtered out by colour</summary>
+      <p>A cheap colour check runs first. It averages the pixels in the middle of the photo (skipping white backgrounds) and throws out anything close to a colour I never want. In the real tool this skips the slow image model for most listings.</p>
       <div class="rgrid" id="rejects"></div>
     </details>
   </main>
@@ -206,16 +206,16 @@ details.notes[open]>summary::before{content:"−"}
         <h3>How it works</h3>
         <ul>
           <li><b>Collect.</b> A scraper runs my saved Vinted searches every 45–90 minutes and pulls new listings, skipping anything already seen or outside my size.</li>
-          <li><b>Filter, then rank.</b> A cheap colour check drops obvious misses before the slow model runs. What's left goes through CLIP: each photo becomes 512 numbers, and the score is the average similarity to my three closest references, minus a penalty for looking like something I disliked.</li>
+          <li><b>Filter, then rank.</b> A cheap colour check drops obvious misses before the slow model runs. In the real tool, what's left goes through CLIP: each photo becomes 512 numbers, and the score is the average similarity to my three closest references, minus a penalty for looking like something I disliked.</li>
           <li><b>Learn.</b> A like crops the photo to the jeans and adds it as a reference; score ranges recalibrate from the references themselves.</li>
-          <li><b>Here vs there.</b> On this page all of that runs in your browser on a saved snapshot. The real app runs on my PC and I check the feed on my phone.</li>
+          <li><b>Here vs there.</b> This page ranks a fixed set of photos in your browser by colour and texture, not CLIP. The real app runs on my PC and I check the feed on my phone.</li>
         </ul>
       </div>
       <div>
         <h3>Build log</h3>
         <ol class="tl">
           <li><span class="when">Jun 2026</span><div><b>Built it for myself.</b> Scraper, colour filter, CLIP ranking, like/dislike learning, phone-friendly feed.</div></li>
-          <li><span class="when">Sep 2026</span><div><b>This demo.</b> Ranking re-implemented in the browser on a real snapshot; faces in listing photos blurred before publishing.</div></li>
+          <li><span class="when">Sep 2026</span><div><b>This demo.</b> Ranking re-implemented in the browser on a fixed set of photos.</div></li>
           <li><span class="when">next</span><div><b>Drop the browser from the scraper</b> — call the catalogue endpoint directly instead of driving Chrome.</div></li>
         </ol>
       </div>
@@ -316,7 +316,7 @@ function render(msg){
     const moved=Object.keys(rank).length; render(v>0?'like':'dislike');
   });
   const rej=S.filter(s=>s.rej);
-  $('rejSum').textContent=`Filtered out before CLIP (${rej.length})`;
+  $('rejSum').textContent=`Filtered out by colour (${rej.length})`;
   $('rejects').innerHTML=rej.map(s=>`<div class="rj"><img src="${s.l.img}" alt="" loading="lazy"><span class="why">${NICE[s.rej]||s.rej}</span> <span class="swatch" style="background:rgb(${s.l.mean_rgb.map(Math.round).join(',')})"></span></div>`).join('');
   // refs
   const likes=Object.entries(fb).filter(([,v])=>v>0).map(([id])=>byId[id]), dis=Object.entries(fb).filter(([,v])=>v<0).map(([id])=>byId[id]);
@@ -325,9 +325,9 @@ function render(msg){
     dis.map(l=>`<div class="ref neg"><img src="${l.img}" alt=""><button class="x" data-id="${l.id}" aria-label="Remove">×</button></div>`).join('');
   $('refs').querySelectorAll('.x').forEach(b=>b.onclick=()=>{prevRank=rank;delete fb[b.dataset.id];render('remove');});
   const shown=ok.filter(s=>s.final>=thr).length;
-  $('stats').innerHTML=`<div><b>${L.length}</b> listings in this snapshot</div><div><b>${rej.length}</b> dropped by the colour check</div><div><b>${shown}</b> above your cut-off</div>`+
+  $('stats').innerHTML=`<div><b>${L.length}</b> listings in this set</div><div><b>${rej.length}</b> dropped by the colour check</div><div><b>${shown}</b> above your cut-off</div>`+
     `<div>Target colour <span class="swatch" style="background:rgb(${M.target.map(Math.round).join(',')})"></span> <span class="mono">rgb(${M.target.map(Math.round).join(', ')})</span></div>`+
-    `<div>CLIP range <span class="mono">${M.lo.toFixed(3)}–${M.hi.toFixed(3)}</span> ${M.pos.length>=4?'(from your references)':'(defaults)'}</div>`;
+    `<div>Similarity range <span class="mono">${M.lo.toFixed(3)}–${M.hi.toFixed(3)}</span> ${M.pos.length>=4?'(from your references)':'(defaults)'}</div>`;
   if(msg){const moved=ok.filter(s=>prevRank[s.l.id]!==undefined&&prevRank[s.l.id]!==rank[s.l.id]).length;
     $('flash').innerHTML=msg==='remove'?`Removed. <b>${moved}</b> listings changed position.`:`${msg==='like'?'Added as a reference':'Counted against similar photos'}. <b>${moved}</b> listings changed position.`;}
 }
@@ -341,7 +341,7 @@ const hideCoach=()=>{$('coach').hidden=true; try{localStorage.setItem('jf-coach'
 $('coachX').onclick=hideCoach;
 $('grid').addEventListener('click',e=>{if(e.target.closest('button[data-id]')) hideCoach();});
 if(F.generated_at==='FIXTURE'){$('fixtureBar').hidden=false;}
-$('snap').textContent=F.generated_at==='FIXTURE'?`Preview snapshot · searches: ${F.queries.join(', ')}`:`Snapshot of real Vinted listings, ${F.generated_at.replace('T',' ')} UTC · searches: ${F.queries.join(', ')}`;
+$('snap').textContent=F.generated_at==='FIXTURE'?`Fixed demo set, not live listings · searches: ${F.queries.join(', ')}`:`Snapshot of real Vinted listings, ${F.generated_at.replace('T',' ')} UTC · searches: ${F.queries.join(', ')}`;
 render();
 })();
 </script>
